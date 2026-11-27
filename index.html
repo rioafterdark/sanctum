@@ -558,7 +558,47 @@ textarea,input{-webkit-user-select:text;user-select:text}
 'use strict';
 
 /* ============ PROGRAM ============ */
+/* Current split (2026-11-27): HIT / Yates, four days in a fixed ring
+   Day I → II → III → IV. Type 'H' = flat exercise list, no lead rotation.
+   Working sets "6-8 / 12-20": set 1 heavy at 6-8, drop the weight for set 2
+   at 12-20. Abs and glute accessories keep their own ranges. */
+const HIT=['H1','H2','H3','H4'];
 const PROGRAM = {
+  H1:{name:'Day I · Shoulders + Triceps + Abs', type:'H', ex:[
+    ['Plate Loaded Machine Shoulder Press',2,'6-8 / 12-20',180,['Shoulders']],
+    ['DB Lateral Raises',2,'6-8 / 12-20',120,['Shoulders']],
+    ['Cable Lateral Raises',2,'6-8 / 12-20',90,['Shoulders']],
+    ['Kelso Shrugs',2,'6-8 / 12-20',120,['Back']],
+    ['Tricep Pushdown',2,'6-8 / 12-20',90,['Triceps']],
+    ['Dips',2,'6-8 / 12-20',120,['Triceps']],
+    ['Cable Crunch',3,'20-25',60,['Abs']]]},
+  H2:{name:'Day II · Back + Rear Delts', type:'H', ex:[
+    ['Neutral Grip Pull Ups',2,'6-8 / 12-20',180,['Back']],
+    ['Single-Arm Lat Pulldown',2,'6-8 / 12-20',120,['Back']],
+    ['T-Bar Row',2,'6-8 / 12-20',180,['Back']],
+    ['Neutral Grip Chest Supported Row',2,'6-8 / 12-20',180,['Back']],
+    ['Reverse Pec Deck',2,'6-8 / 12-20',120,['Shoulders']],
+    ['Single Arm Rear Delt Fly',2,'6-8 / 12-20',90,['Shoulders']],
+    ['45° Hyperextension',2,'12-20',120,['Back']]]},
+  H3:{name:'Day III · Chest + Biceps', type:'H', ex:[
+    ['Incline Machine Press',2,'6-8 / 12-20',180,['Chest']],
+    ['Machine Chest Press',2,'6-8 / 12-20',180,['Chest']],
+    ['Pec Deck',2,'6-8 / 12-20',120,['Chest']],
+    ['High-to-Low Cable Fly w/ Press',2,'6-8 / 12-20',120,['Chest']],
+    ['Incline DB Bicep Curls',2,'6-8 / 12-20',90,['Biceps']],
+    ['Dumbbell Hammer Curl',2,'6-8 / 12-20',90,['Biceps']],
+    ['Cable Crunch',3,'20-25',60,['Abs']]]},
+  H4:{name:'Day IV · Legs + Calves', type:'H', ex:[
+    ['Machine Hip Thrust',2,'6-8 / 12-20',180,['Glutes']],
+    ['DB Bulgarian Split Squat',2,'6-8 per leg',120,['Glutes']],
+    ['Pit Shark RDL',2,'6-8 / 12-20',180,['Glutes']],
+    ['Plate Loaded Abductor Machine',2,'12-20',90,['Glutes']],
+    ['Leg Extension',2,'6-8 / 12-20',120,['Quads']],
+    ['Machine Hip Adduction',2,'12-20',90,['Adductors']],
+    ['Standing Calf Raise',2,'12-20',90,['Calves']]]},
+
+  /* ---- retired Upper/Lower A/B/C split: kept so old sessions keep their
+     names, records and swap options, but never offered by the queue ---- */
   UA:{name:'Upper A', type:'U', blocks:{
     Chest:[['Incline Machine Press',2,'6-10',180,['Chest']],
            ['Pec Deck',2,'6-10',180,['Chest']]],
@@ -714,7 +754,7 @@ const volMult=exName=>UNILATERAL_DOUBLE.has(canon(exName))?2:1;
    or displayed, rather than letting them silently vanish from the count */
 const TARGET_ALIAS={'Rear Delts':'Shoulders','Hamstrings':'Glutes'};
 const normTarget=t=>TARGET_ALIAS[t]||t;
-const ORDER=['UA','UB','UC','LA','LB','LC'];
+const ORDER=[...HIT,'UA','UB','UC','LA','LB','LC'];
 const TRACKED=['Chest','Back','Shoulders','Biceps','Triceps',
   'Glutes','Quads','Adductors','Calves','Abs'];
 
@@ -874,7 +914,22 @@ function nextUpper(prev){
   if(key==='UA') fwd=!fwd;
   return {key, order:orderFor(LEAD_OF[key],fwd)};
 }
+/* HIT split: a plain ring Day I → II → III → IV, branching from the last HIT
+   day actually completed. Retired U/L sessions stay in History but never feed
+   the queue, so the first HIT session is always Day I. */
 function forecast(n){
+  let last=null;
+  for(let i=SESSIONS.length-1;i>=0;i--){
+    const s=SESSIONS[i];
+    if(s.status==='completed'&&HIT.includes(s.dayKey)){last=s.dayKey;break;}
+  }
+  let i=last?HIT.indexOf(last):-1;
+  const out=[];
+  for(let k=0;k<n;k++){ i=(i+1)%HIT.length; out.push({key:HIT[i],order:null}); }
+  return out;
+}
+/* the retired Upper/Lower forecast, kept for reference — no longer called */
+function forecastUL(n){
   const done=SESSIONS.filter(s=>s.status==='completed'&&PROGRAM[s.dayKey]);
   let lastType = done.length ? PROGRAM[done[done.length-1].dayKey].type : null;
   let up = lastUpperMeta();
@@ -902,7 +957,7 @@ function renderHome(){
   $('hsub').innerHTML='<span class="cist">'+cistercian(META.currentCycle)+'</span>'+
     'Cycle '+META.currentCycle+' · Week '+weekOfCycle();
 
-  const fc=forecast(6);
+  const fc=forecast(HIT.length);
   const d=$('days'); d.innerHTML='';
 
   const first=fc[0], p0=PROGRAM[first.key];
@@ -1233,15 +1288,19 @@ function allDefs(key){
 /* every exercise known for a workout type (Upper/Lower) and muscle: the
    program's own exercises across all three variants, plus the catalog-only
    pool — the source list for custom workouts and in-session "Add exercise" */
+/* Pools by muscle across every day (HIT and retired U/L) plus both catalogs.
+   HIT days come first in ORDER, so where the same lift exists twice under
+   aliased names, the current split's name and prescription win. */
 function exercisesFor(type,muscle){
   const seen=new Map();
-  ORDER.filter(k=>PROGRAM[k].type===type).forEach(k=>{
-    allDefs(k).forEach(x=>{ if(x[4][0]===muscle) seen.set(canon(x[0]),x); });
+  ORDER.forEach(k=>{
+    allDefs(k).forEach(x=>{ if(x[4][0]===muscle&&!seen.has(canon(x[0]))) seen.set(canon(x[0]),x); });
   });
-  (CATALOG[type]||[]).forEach(x=>{ if(x[4][0]===muscle) seen.set(canon(x[0]),x); });
+  [...CATALOG.U,...CATALOG.L].forEach(x=>{ if(x[4][0]===muscle&&!seen.has(canon(x[0]))) seen.set(canon(x[0]),x); });
   return [...seen.values()].sort((a,b)=>a[0].localeCompare(b[0]));
 }
 function musclesFor(type){
+  if(type==='H') return TRACKED;          // a HIT day can add anything
   return type==='U' ? ['Chest','Back','Shoulders','Biceps','Triceps']
                      : ['Glutes','Quads','Adductors','Calves','Abs'];
 }
@@ -1262,11 +1321,15 @@ function swapOptions(e){
   const tag=d[4][0], pos=tagPos(S.dayKey,slot), type=PROGRAM[S.dayKey].type;
   const used=new Set(S.exercises.map(x=>canon(x.name)));
   const seen=new Map();
-  ORDER.filter(k=>k!==S.dayKey&&PROGRAM[k].type===type).forEach(k=>{
+  /* HIT days give one muscle a whole day, so "same type" means nothing there:
+     a HIT session draws from every other day that trains that muscle */
+  ORDER.filter(k=>k!==S.dayKey&&(type==='H'||PROGRAM[k].type===type)).forEach(k=>{
     allDefs(k).forEach(x=>{
       if(x[4][0]!==tag) return;
       const c=canon(x[0]); if(used.has(c)) return;
-      const close=tagPos(k,x[0])===pos;
+      /* slot position only means something between parallel U/L days — on a HIT
+         day it would pair lateral raises with rear-delt work, so skip it there */
+      const close=type!=='H'&&tagPos(k,x[0])===pos;
       const cur=seen.get(c);
       if(!cur) seen.set(c,{def:x,from:[PROGRAM[k].name],close});
       else{cur.from.push(PROGRAM[k].name);cur.close=cur.close||close;}
@@ -1274,7 +1337,7 @@ function swapOptions(e){
   });
   /* catalog-only exercises have no home day, so no "closest slot" — they
      always land under "Other … exercises" */
-  (CATALOG[type]||[]).forEach(x=>{
+  (type==='H'?[...CATALOG.U,...CATALOG.L]:(CATALOG[type]||[])).forEach(x=>{
     if(x[4][0]!==tag) return;
     const c=canon(x[0]); if(used.has(c)||seen.has(c)) return;
     seen.set(c,{def:x,from:['Exercise catalog'],close:false});

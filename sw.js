@@ -1,4 +1,4 @@
-const CACHE = 'sanctum-v21';
+const CACHE = 'sanctum-v22';
 const ASSETS = [
   './',
   './index.html',

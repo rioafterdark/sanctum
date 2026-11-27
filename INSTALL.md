@@ -230,6 +230,26 @@ data carry forward as-is — that's an existing typo in your logging, not someth
 correction touched, and with the new doubling it'll show up as an inflated all-time Best
 until you fix it (edit that set in History, or just log a clean one to overtake it).
 
+## HIT / Yates split (v22)
+
+- The queue now runs four days in a fixed ring: **Day I · Shoulders + Triceps + Abs →
+  Day II · Back + Rear Delts → Day III · Chest + Biceps → Day IV · Legs + Calves**, then
+  back to Day I. It branches from the last HIT day you finished, so the first session after
+  updating is Day I. Upper/Lower A/B/C no longer appears in the queue.
+- Old Upper/Lower sessions stay in History, Calendar, Volume and records exactly as logged.
+- Working sets read **6-8 / 12-20**: set 1 heavy at 6-8, drop the weight for set 2 at
+  12-20. Cable Crunch is 3 × 20-25; the hyperextension, abductor, adductor and standing
+  calf raise are 2 × 12-20; Bulgarian split squats are 6-8 per leg.
+- Every lift uses the name it already had in the app, so Last, Best and notes carry straight
+  over. Where the split's wording differed, the closest existing exercise was used: Seated DB
+  Side Lateral Raises → DB Lateral Raises, One-Arm Cable Lateral Raises → Cable Lateral
+  Raises, Underhand Grip Single Arm Lat Pulldown → Single-Arm Lat Pulldown, Pec Fly → Pec
+  Deck, High-to-Low Cable Fly → High-to-Low Cable Fly w/ Press, Incline DB Curl → Incline DB
+  Bicep Curls, and so on. Only Kelso Shrugs and Standing Calf Raise are new.
+- Swap and "Add exercise" on a HIT day draw from every day that trains that muscle, old and
+  new, plus the catalog. Custom workouts, cardio, notes, records and the share card are
+  unchanged.
+
 ## What changed from the old app
 
 - Routine is six workouts — Upper A/B/C and Lower A/B/C. Upper sessions reorder three
