@@ -1,79 +1,75 @@
-const CACHE = 'sanctum-v23';
-const ASSETS = [
-  './',
-  './index.html',
-  './manifest.webmanifest',
-  './apple-touch-icon.png',
-  './icon-192.png',
-  './icon-512.png'
+// ASCENDE — service worker: funciona offline e mostra as notificações de descanso.
+const VERSION = 'ascende-v1.0.3';
+const SHELL = [
+  './', './index.html', './manifest.webmanifest', './css/app.css',
+  './js/app.js', './js/state.js', './js/views.js', './js/logic.js', './js/db.js', './js/body.js',
+  './js/timer.js', './js/card.js', './js/exercises.js',
+  './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/favicon.svg'
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache: 'reload' ignora a cache do browser (o GitHub Pages guarda ficheiros 10 min).
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
-
 self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-// Cache-first: the gym has no signal. Refresh the copy in the background when online.
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(
-    caches.match(e.request).then(hit => {
-      const net = fetch(e.request)
-        .then(res => {
-          if (res && res.status === 200 && res.type === 'basic') {
-            const copy = res.clone();
-            caches.open(CACHE).then(c => c.put(e.request, copy));
-          }
-          return res;
-        })
-        .catch(() => hit || caches.match('./index.html'));
-      return hit || net;
-    })
-  );
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  // Página: rede primeiro (para receber atualizações), cache se estiver offline.
+  if (req.mode === 'navigate') {
+    e.respondWith(fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(r => { const copy = r.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); return r; })
+      .catch(() => caches.match('./index.html')));
+    return;
+  }
+  // Ficheiros da app e letras: cache primeiro, atualiza em segundo plano.
+  const same = url.origin === self.location.origin;
+  const fonts = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
+  if (!same && !fonts) return;
+  e.respondWith(caches.open(VERSION).then(async cache => {
+    const hit = await cache.match(req);
+    const net = fetch(same ? new Request(req, { cache: 'no-cache' }) : req).then(r => { if (r && (r.ok || r.type === 'opaque')) cache.put(req, r.clone()); return r; }).catch(() => hit);
+    return hit || net;
+  }));
 });
 
-// ---- Rest alerts. The Worker sends an empty push when rest ends; the text was saved
-// by the app in its own database just before. Safari needs a notification on every push.
-function noticeText() {
+// ── Notificações ──
+function kvGet(key) {
   return new Promise(resolve => {
-    let open;
-    try { open = indexedDB.open('sanctum'); } catch (e) { resolve(null); return; }
-    // never create the app's database from here
-    open.onupgradeneeded = () => { try { open.transaction.abort(); } catch (e) {} };
+    const open = indexedDB.open('ascende', 1);
+    open.onupgradeneeded = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv', { keyPath: 'key' });
+      for (const s of ['routines', 'sessions', 'body', 'exercises']) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
+    };
     open.onerror = () => resolve(null);
     open.onsuccess = () => {
       try {
-        const r = open.result.transaction('meta').objectStore('meta').get('pendingNotice');
-        r.onsuccess = () => resolve(r.result || null);
+        const r = open.result.transaction('kv').objectStore('kv').get(key);
+        r.onsuccess = () => resolve(r.result ? r.result.value : null);
         r.onerror = () => resolve(null);
-      } catch (e) { resolve(null); }
+      } catch (err) { resolve(null); }
     };
   });
 }
+
 self.addEventListener('push', e => {
   e.waitUntil((async () => {
-    let title = 'Rest over', body = 'Time for the next set.';
-    const n = await noticeText();
+    let title = 'Descanso terminado', body = 'Bora para a próxima série.';
+    const n = await kvGet('pendingNotice');
     if (n) { title = n.title || title; body = n.body || body; }
-    if (e.data) { try { const j = e.data.json(); title = j.title || title; body = j.body || body; } catch (err) {} }
-    await self.registration.showNotification(title, { body, tag: 'sanctum-rest', renotify: true, icon: 'icon-192.png', badge: 'icon-192.png' });
+    if (e.data) { try { const j = e.data.json(); title = j.title || title; body = j.body || body; } catch (err) { /* sem dados */ } }
+    await self.registration.showNotification(title, { body, tag: 'ascende-rest', renotify: true, icon: './icons/icon-192.png', badge: './icons/icon-192.png' });
   })());
 });
 
-// Tapping a rest alert brings the app back to the front.
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-      for (const c of list) { if ('focus' in c) return c.focus(); }
-      return self.clients.openWindow('./index.html');
-    })
-  );
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) if ('focus' in c) return c.focus();
+    return self.clients.openWindow('./');
+  }));
 });
