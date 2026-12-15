@@ -1,7 +1,7 @@
 {
   "name": "SANCTVM",
   "short_name": "SANCTVM",
-  "description": "Training log — Upper / Lower / Upper / Lower",
+  "description": "Training log",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
